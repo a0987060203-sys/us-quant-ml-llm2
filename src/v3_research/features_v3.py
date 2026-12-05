@@ -34,8 +34,15 @@ def _w(df: pd.DataFrame, col: str, dates, tickers) -> pd.DataFrame:
     return df.pivot(index="date", columns="ticker", values=col).reindex(index=dates, columns=tickers)
 
 
-def load_panel(tickers: list[str] | None = None) -> Panel:
-    ohlcv = pd.read_parquet(OHLCV_PATH)
+def load_panel(tickers: list[str] | None = None, universe: str = "all") -> Panel:
+    """universe: 'core' (V2's 247), 'ext' (S&P400 + seeded 100 of S&P600), 'all'."""
+    from src.config import RAW_DIR
+    parts = []
+    if universe in ("core", "all"):
+        parts.append(pd.read_parquet(OHLCV_PATH))
+    if universe in ("ext", "all"):
+        parts.append(pd.read_parquet(RAW_DIR / "ohlcv_ext.parquet"))
+    ohlcv = pd.concat(parts, ignore_index=True)
     spy = pd.read_parquet(SPY_PATH).sort_values("date")
     if tickers is not None:
         ohlcv = ohlcv[ohlcv.ticker.isin(tickers)]
@@ -71,7 +78,12 @@ def load_panel(tickers: list[str] | None = None) -> Panel:
     f["close_in_range"] = (c - l) / (h - l).replace(0, np.nan)
 
     # PIT fundamentals: value known from effective_date (next trading day after filing)
-    pit = pd.read_parquet(SEC_PIT_PATH)
+    pit_parts = []
+    if universe in ("core", "all"):
+        pit_parts.append(pd.read_parquet(SEC_PIT_PATH))
+    if universe in ("ext", "all"):
+        pit_parts.append(pd.read_parquet(RAW_DIR / "sec_pit_ext.parquet"))
+    pit = pd.concat(pit_parts, ignore_index=True)
     pit["effective_date"] = pd.to_datetime(pit["effective_date"])
     for col in ("pit_rev_yoy", "pit_rev_accel", "pit_eps_yoy_std"):
         wide = pit.pivot_table(index="effective_date", columns="ticker", values=col, aggfunc="last")

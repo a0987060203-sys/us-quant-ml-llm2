@@ -17,8 +17,20 @@ def go(p, sig, score, cfg, rng=(IS_START, IS_END)):
     r = run(p, sig, score, cfg, *rng)
     return metrics(r), r
 
+import numpy as np
+UNIV = "all"
+def bench(p):
+    import pandas as pd
+    for nm, rng in [("IS", (IS_START, IS_END)), ("H1", H1), ("H2", H2)]:
+        i0 = p.dates.searchsorted(pd.Timestamp(rng[0])); i1 = p.dates.searchsorted(pd.Timestamp(rng[1]), side="right") - 1
+        r = pd.DataFrame(p.c[i0:i1 + 1]).pct_change().iloc[1:]
+        ew = (1 + r.mean(axis=1)).prod() ** (252 / len(r)) - 1  # daily-rebalanced equal-weight
+        spy = (p.spy_c[i1] / p.spy_c[i0]) ** (252 / (i1 - i0)) - 1
+        print(f"BENCH {nm}: SPY CAGR {spy*100:.1f}%  EW-pool(daily rebal) CAGR {ew*100:.1f}%  n_tickers={p.c.shape[1]}", flush=True)
+
 def main():
-    p = load_panel()
+    p = load_panel(universe=UNIV)
+    bench(p)
     rows = []
     def rec(tag, cfg, sigkw=None, mode="A"):
         sigkw = sigkw or {}
@@ -37,6 +49,34 @@ def main():
             sig, _ = make_signals(p, "A", **kw)
             n_sig = int(sig[p.dates.searchsorted(pd.Timestamp(IS_START)):p.dates.searchsorted(pd.Timestamp(IS_END), side="right")].sum())
             rec(f"S2 A bo={bo} vol={vm} contr={cm} rs={rs} adr={adr} sig={n_sig}", Cfg(max_pos=6, risk_per_trade=0.03), kw, "A")
+    if stage == "3":
+        grid = {
+          "A_loose": ("A", dict(bo_n=20, vol_min=1.2, contr_max=9.0, rs_min=0.7, adr_min=0.025)),
+          "A_vcp":   ("A", dict(bo_n=55, vol_min=1.2, contr_max=0.9, rs_min=0.7, adr_min=0.025)),
+          "A_fund":  ("A", dict(bo_n=20, vol_min=1.2, contr_max=9.0, rs_min=0.7, adr_min=0.025, require_fund=0.10)),
+          "B_ep":    ("B", dict(gap_min=0.07, ep_vol=2.5)),
+          "B_ep_earn": ("B", dict(gap_min=0.06, ep_vol=2.0, require_earn_for_ep=True)),
+          "AB_fund": ("AB", dict(bo_n=20, vol_min=1.2, contr_max=9.0, rs_min=0.7, adr_min=0.025, require_fund=0.10)),
+        }
+        for name, (mode, kw) in grid.items():
+            for n, rk in itertools.product([3, 5, 8], [0.02, 0.03]):
+                rec(f"S3 {name} N={n} risk={rk}", Cfg(max_pos=n, risk_per_trade=rk), kw, mode)
+    if stage == "4":  # exit structure on two candidate signal families
+        sigs = {"A_loose": ("A", dict(bo_n=20, vol_min=1.2, contr_max=9.0, rs_min=0.7, adr_min=0.025)),
+                "B_ep": ("B", dict(gap_min=0.07, ep_vol=2.5))}
+        exits = {
+          "sma10_be15": dict(trail="sma", trail_n=10), "sma20_be15": dict(trail="sma", trail_n=20),
+          "sma50_be15": dict(trail="sma", trail_n=50), "sma20_noBE": dict(trail="sma", trail_n=20, be_trigger=None),
+          "sma20_c2": dict(trail="sma", trail_n=20, trail_confirm=2),
+          "atr3.5": dict(trail="atr", chand_atr=3.5), "atr5": dict(trail="atr", chand_atr=5.0),
+          "stop6": dict(stop_pct=0.06), "stop10": dict(stop_pct=0.10), "stopATR2.5": dict(stop_atr=2.5),
+          "partial+30": dict(partial_at=0.30), "partial+20": dict(partial_at=0.20, partial_frac=0.5),
+          "pyr+10": dict(pyramid_at=0.10), "pyr+20": dict(pyramid_at=0.20),
+          "time40": dict(time_stop=40), "nobear": dict(bear_exit_days=None),
+        }
+        for sn, (mode, kw) in sigs.items():
+            for en, ek in exits.items():
+                rec(f"S4 {sn} {en}", Cfg(max_pos=5, risk_per_trade=0.03, **ek), kw, mode)
     pd.DataFrame(rows).to_csv(f"data/is_v3_stage{stage}.csv", index=False)
 
 if __name__ == "__main__":
