@@ -130,7 +130,12 @@ def make_signals(p: Panel, mode: str = "A", *, adr_min: float = 0.025, rs_min: f
     if require_earn_for_ep:
         ep_base = ep_base & ((F["earn_day"] > 0) | (np.roll(F["earn_day"], 1, axis=0) > 0))
     B = ep_base
-    sig = {"A": A, "B": B, "AB": A | B}[mode]
+    # L: relative-strength leaders (no breakout-bar chase); LE: leader + moderate gap/volume pivot
+    L = liq & trend & adr & (F["rs_rank"] >= 0.9) & (c >= 0.9 * F["hi252"]) & (c / F["sma50"] <= 1.25) \
+        & (F["sma50"] > F["sma150"])
+    LE = liq & adr & (F["rs_rank"] >= 0.8) & (F["gap"] >= 0.04) & (F["vol_ratio"] >= 2.0) & (c >= p.o * 0.99) \
+        & (c > F["sma50"]) & (c > F["sma200"]) & (c >= 0.8 * F["hi252"])
+    sig = {"A": A, "B": B, "AB": A | B, "L": L, "LE": LE, "L+LE": L | LE}[mode]
     if require_fund is not None:
         fund = (np.nan_to_num(F["pit_rev_yoy"], nan=-1.0) >= require_fund)
         sig = sig & fund

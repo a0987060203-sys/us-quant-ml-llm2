@@ -77,6 +77,20 @@ def main():
         for sn, (mode, kw) in sigs.items():
             for en, ek in exits.items():
                 rec(f"S4 {sn} {en}", Cfg(max_pos=5, risk_per_trade=0.03, **ek), kw, mode)
+    if stage == "5":  # final design round: RS-leader family
+        sigs = {"L": "L", "LE": "LE", "L+LE": "L+LE"}
+        exits = {
+          "sma50c2_stop10": dict(trail="sma", trail_n=50, trail_confirm=2, be_trigger=None, stop_pct=0.10),
+          "sma50c2_stop6": dict(trail="sma", trail_n=50, trail_confirm=2, be_trigger=None, stop_pct=0.06),
+          "sma50_be15_stop8_rs50": dict(trail="sma", trail_n=50, stop_pct=0.08, rs_exit=0.5),
+          "sma50_stop6_rs50_t40": dict(trail="sma", trail_n=50, be_trigger=None, confirm=2, stop_pct=0.06, rs_exit=0.5, time_stop=40) if False else dict(trail="sma", trail_n=50, be_trigger=None, trail_confirm=2, stop_pct=0.06, rs_exit=0.5, time_stop=40),
+          "sma20c2_stop8_part30": dict(trail="sma", trail_n=20, trail_confirm=2, be_trigger=None, stop_pct=0.08, partial_at=0.30),
+          "sma50c2_stop8_pyr15": dict(trail="sma", trail_n=50, trail_confirm=2, be_trigger=None, stop_pct=0.08, pyramid_at=0.15),
+        }
+        for sn, mode in sigs.items():
+            for en, ek in exits.items():
+                for n in (5, 8):
+                    rec(f"S5 {sn} {en} N={n}", Cfg(max_pos=n, risk_per_trade=0.02, **ek), {}, mode)
     pd.DataFrame(rows).to_csv(f"data/is_v3_stage{stage}.csv", index=False)
 
 if __name__ == "__main__":

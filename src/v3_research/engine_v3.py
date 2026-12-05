@@ -46,6 +46,7 @@ class Cfg:
     lag: int = 0
     slip: float = SLIP
     min_gap_days_reentry: int = 5
+    rs_exit: float | None = None      # exit when 126d RS percentile rank falls below x
 
 
 def run(p: Panel, sig: np.ndarray, score: np.ndarray, cfg: Cfg, start: str, end: str) -> dict:
@@ -179,6 +180,9 @@ def run(p: Panel, sig: np.ndarray, score: np.ndarray, cfg: Cfg, start: str, end:
                     t["below"] = 0
                 if t["below"] >= cfg.trail_confirm and (t["locked"] or not cfg.be_trigger):
                     reason = "trail"
+            if reason is None and cfg.rs_exit is not None and np.isfinite(F["rs_rank"][i, j]) \
+                    and F["rs_rank"][i, j] < cfg.rs_exit and (i - t["entry_i"]) >= 20:
+                reason = "rs"
             if reason is None and cfg.bear_exit_days and spy_below >= cfg.bear_exit_days and not t["locked"]:
                 reason = "bear"
             if reason is None and cfg.time_stop and (i - t["entry_i"]) >= cfg.time_stop and not t["locked"] \
